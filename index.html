@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>Fingerprint Attendance Dashboard</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f6f7fb;
+  padding: 20px;
+}
+h1 { color: #1f2937; }
+
+.controls {
+  margin: 15px 0;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+input {
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+}
+
+button {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  color: white;
+}
+
+.delete-btn { background: #ef4444; }
+.delete-btn:hover { background: #dc2626; }
+
+.delete-all { background: #b91c1c; }
+.delete-all:hover { background: #7f1d1d; }
+
+.summary {
+  margin-top: 10px;
+  font-weight: bold;
+  color: #1d4ed8;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  margin-top: 10px;
+}
+
+th, td {
+  padding: 10px;
+  border: 1px solid #ddd;
+  text-align: center;
+}
+
+th {
+  background: #4f46e5;
+  color: white;
+}
+
+tr:nth-child(even) {
+  background: #f9fafb;
+}
+
+#notify {
+  display: none;
+  background: #22c55e;
+  color: white;
+  padding: 12px;
+  border-radius: 6px;
+  margin-bottom: 12px;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<h1>📌 ระบบเช็คชื่อด้วยลายนิ้วมือ</h1>
+
+<div id="notify">🔔 มีการสแกนลายนิ้วมือใหม่</div>
+
+<div class="controls">
+  🔎 <input type="text" id="searchInput" placeholder="ค้นหารายชื่อ..." onkeyup="filterTable()">
+  <button class="delete-all" onclick="deleteAll()">🗑 ลบข้อมูลทั้งหมด</button>
+</div>
+
+<div class="summary">
+  📊 จำนวนผู้เข้าเรียนวันนี้: <span id="todayCount">0</span> คน
+</div>
+
+<table>
+<thead>
+<tr>
+  <th>ลำดับ</th>
+  <th>รหัสลายนิ้วมือ</th>
+  <th>ชื่อ</th>
+  <th>เวลา</th>
+  <th>จัดการ</th>
+</tr>
+</thead>
+<tbody id="data"></tbody>
+</table>
+
+<script>
+const projectId = "fingerprint-attendance-ed82c";
+const baseUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/attendance`;
+
+let lastCount = 0;
+let allDocuments = [];
+
+function loadData() {
+  fetch(baseUrl)
+    .then(res => res.json())
+    .then(data => {
+
+      const tbody = document.getElementById("data");
+      tbody.innerHTML = "";
+      allDocuments = [];
+
+      if (!data.documents) return;
+
+      if (lastCount !== 0 && data.documents.length > lastCount) {
+        const notify = document.getElementById("notify");
+        notify.style.display = "block";
+        setTimeout(() => notify.style.display = "none", 3000);
+      }
+
+      lastCount = data.documents.length;
+
+      let today = new Date().toDateString();
+      let todayCounter = 0;
+
+      data.documents.forEach((doc, i) => {
+        const docPath = doc.name;
+        const id = doc.fields.finger_id.integerValue;
+        const name = doc.fields.name.stringValue;
+        const time = doc.fields.time.timestampValue;
+        const formattedTime = new Date(time);
+
+        if (formattedTime.toDateString() === today) {
+          todayCounter++;
+        }
+
+        allDocuments.push({docPath, id, name, time});
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${i + 1}</td>
+          <td>${id}</td>
+          <td>${name}</td>
+          <td>${formattedTime.toLocaleString()}</td>
+          <td>
+            <button class="delete-btn" onclick="deleteData('${docPath}')">
+              ลบ
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById("todayCount").innerText = todayCounter;
+    });
+}
+
+function deleteData(docPath) {
+  if (!confirm("ต้องการลบข้อมูลนี้ใช่หรือไม่?")) return;
+
+  fetch(`https://firestore.googleapis.com/v1/${docPath}`, {
+    method: "DELETE"
+  }).then(() => loadData());
+}
+
+function deleteAll() {
+  if (!confirm("⚠️ คุณต้องการลบข้อมูลทั้งหมดใช่หรือไม่?")) return;
+
+  allDocuments.forEach(doc => {
+    fetch(`https://firestore.googleapis.com/v1/${doc.docPath}`, {
+      method: "DELETE"
+    });
+  });
+
+  setTimeout(loadData, 1000);
+}
+
+function filterTable() {
+  const input = document.getElementById("searchInput").value.toLowerCase();
+  const rows = document.querySelectorAll("#data tr");
+
+  rows.forEach(row => {
+    const name = row.cells[2].innerText.toLowerCase();
+    row.style.display = name.includes(input) ? "" : "none";
+  });
+}
+
+loadData();
+setInterval(loadData, 3000);
+</script>
+
+</body>
+</html>
